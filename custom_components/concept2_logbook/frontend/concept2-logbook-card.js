@@ -8,7 +8,7 @@
  * Unofficial. Not made, endorsed or supported by Concept2, Inc.
  */
 
-const CARD_VERSION = "0.6.0";
+const CARD_VERSION = "0.7.0";
 const DOMAIN = "concept2_logbook";
 
 const MACHINE_NAMES = {
@@ -64,6 +64,17 @@ const parseDay = (value) => {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Challenge target types. attr names the lifetime distance sensor attribute
+ * holding the statistic id, unit is shown in the editor.
+ */
+const CHALLENGE_TYPES = {
+  distance: { label: "Metres", attr: "statistic_id", unit: "m", step: 1000 },
+  time: { label: "Hours", attr: "time_statistic_id", unit: "h", step: 1 },
+  calories: { label: "Calories", attr: "calories_statistic_id", unit: "kcal", step: 1000 },
+  workouts: { label: "Rows (workouts)", attr: "workouts_statistic_id", unit: "rows", step: 1 },
+};
 
 const weekBounds = (now) => {
   const start = startOfDay(now);
@@ -124,6 +135,10 @@ class Concept2LogbookCard extends HTMLElement {
     this._config = { ...DEFAULTS, ...config };
     this._config.chart_days = Math.min(90, Math.max(7, Number(this._config.chart_days) || 28));
     this._statsKey = null;
+    // Drop the old challenge total so a changed target type never shows the
+    // previous type's number.
+    this._challengeKey = null;
+    this._challenge = null;
     this._render();
   }
 
@@ -230,15 +245,24 @@ class Concept2LogbookCard extends HTMLElement {
     if (!start || !endDay || !(goal > 0) || endDay < start) return null;
     const end = new Date(endDay);
     end.setDate(end.getDate() + 1); // the end date counts in full
-    return { name: c.challenge_name || "Challenge", start, endDay, end, goal };
+    const type = CHALLENGE_TYPES[c.challenge_type] ? c.challenge_type : "distance";
+    return { name: c.challenge_name || "Challenge", start, endDay, end, goal, type };
   }
 
   async _maybeFetchChallenge() {
     const ch = this._challengeConfig();
     if (!this._hass || !ch) return;
     const lifetime = this._state("lifetime_distance");
-    const statId = lifetime?.attributes?.statistic_id;
-    if (!statId) return;
+    const statId = lifetime?.attributes?.[CHALLENGE_TYPES[ch.type].attr];
+    if (!statId) {
+      // Older integration versions only had the distance statistic.
+      if (this._challengeKey !== "missing") {
+        this._challengeKey = "missing";
+        this._challenge = { total: null, error: "this target type needs Concept2 Logbook 0.7.0 or later" };
+        this._render();
+      }
+      return;
+    }
     if (new Date() < ch.start) {
       if (this._challengeKey !== "not-started") {
         this._challengeKey = "not-started";
@@ -344,7 +368,7 @@ class Concept2LogbookCard extends HTMLElement {
    * periodName names the window in the status line ("week", "season", ...).
    * extra is appended to the status line while the goal is in progress.
    */
-  _goalBar(label, value, goal, [start, end], now, periodName, extra = "") {
+  _goalBar(label, value, goal, [start, end], now, periodName, extra = "", fmt = (v) => `${this._fmt(v)} m`) {
     const done = value || 0;
     const pct = Math.min(100, (done / goal) * 100);
     const elapsed = Math.min(1, Math.max(0, (now - start) / (end - start)));
@@ -358,10 +382,13 @@ class Concept2LogbookCard extends HTMLElement {
     else if (notStarted) status = `Starts in ${this._days(Math.ceil((start - now) / DAY_MS))}`;
     else if (over) status = `<span class="behind">Finished at ${Math.round(pct)}%</span>`;
     else {
-      const pace =
-        diff >= 0
-          ? `<span class="good">${this._fmt(diff)} m ahead of pace</span>`
-          : `<span class="behind">${this._fmt(-diff)} m behind pace</span>`;
+      const gap = fmt(Math.abs(diff));
+      // A gap that rounds to nothing in the display unit reads as "on pace".
+      const pace = /^0\D/.test(gap)
+        ? `<span class="good">On pace</span>`
+        : diff >= 0
+          ? `<span class="good">${gap} ahead of pace</span>`
+          : `<span class="behind">${gap} behind pace</span>`;
       status = `${Math.round(pct)}% · ${pace}<br>${Math.round(elapsed * 100)}% of the ${periodName} gone${extra}`;
     }
     // The marker shows where an even pace would put you today, so it only
@@ -374,7 +401,7 @@ class Concept2LogbookCard extends HTMLElement {
       <div class="goal">
         <div class="goal-row">
           <span class="goal-label">${esc(label)}</span>
-          <span class="goal-numbers">${this._fmt(done)} / ${this._fmt(goal)} m</span>
+          <span class="goal-numbers">${fmt(done)} / ${fmt(goal)}</span>
         </div>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${done}" aria-label="${esc(label)}">
           <div class="bar-fill" style="width:${pct.toFixed(1)}%"></div>
@@ -382,6 +409,26 @@ class Concept2LogbookCard extends HTMLElement {
         </div>
         <div class="goal-pace">${status}</div>
       </div>`;
+  }
+
+  /** Format a value of a challenge type, with its unit. */
+  _fmtType(type, value) {
+    if (type === "time") return this._fmtHours(value);
+    if (type === "calories") return `${this._fmt(value)} kcal`;
+    if (type === "workouts") {
+      const n = Math.round(value);
+      return `${this._fmt(n)} row${n === 1 ? "" : "s"}`;
+    }
+    return `${this._fmt(value)} m`;
+  }
+
+  /** Hours as "45 min", "2 h" or "12 h 30 min". */
+  _fmtHours(hours) {
+    const total = Math.round((hours || 0) * 60);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    if (!h) return `${m} min`;
+    return m ? `${this._fmt(h)} h ${m} min` : `${this._fmt(h)} h`;
   }
 
   _days(n) {
@@ -401,12 +448,20 @@ class Concept2LogbookCard extends HTMLElement {
       const now = new Date();
       const done = this._challenge.total;
       let extra = "";
+      const fmt = (v) => this._fmtType(ch.type, v);
       if (now >= ch.start && now < ch.end && done < ch.goal) {
         // Days left including today.
         const daysLeft = Math.max(1, Math.ceil((ch.end - startOfDay(now)) / DAY_MS));
-        extra = `<br>${this._days(daysLeft)} left · ${this._fmt((ch.goal - done) / daysLeft)} m a day to finish`;
+        const left = ch.goal - done;
+        // A fraction of a row a day reads oddly, so rows show what's left instead.
+        const toFinish =
+          ch.type === "workouts" ? `${fmt(Math.ceil(left))} to go` : `${fmt(left / daysLeft)} a day to finish`;
+        extra = `<br>${this._days(daysLeft)} left · ${toFinish}`;
       }
-      body = this._goalBar(ch.name, done, ch.goal, [ch.start, ch.end], now, "challenge", extra);
+      body = this._goalBar(ch.name, done, ch.goal, [ch.start, ch.end], now, "challenge", extra, fmt);
+      if (ch.type === "calories") {
+        body += `<div class="challenge-note"><ha-icon icon="mdi:information-outline"></ha-icon>Rows logged without calories count as zero, so this total can read low.</div>`;
+      }
     }
     return `
       <section class="challenge">
@@ -618,6 +673,8 @@ const STYLES = `
   .challenge-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .challenge-dates { font-size: 0.78rem; color: var(--secondary-text-color); }
   .challenge .goal { margin-top: 8px; }
+  .challenge-note { display: flex; align-items: flex-start; gap: 4px; margin-top: 6px; font-size: 0.72rem; color: var(--secondary-text-color); }
+  .challenge-note ha-icon { --mdc-icon-size: 14px; flex: none; margin-top: 1px; }
   .challenge .goal-label { display: none; }
   .challenge .goal-row { justify-content: flex-end; }
   .good { color: var(--success-color, #43a047); }
@@ -668,7 +725,8 @@ const EDITOR_LABELS = {
   challenge_name: "Challenge name (optional)",
   challenge_start: "Challenge start date",
   challenge_end: "Challenge end date",
-  challenge_goal: "Challenge target (metres)",
+  challenge_type: "Challenge target type",
+  challenge_goal: "Challenge target",
   show_totals: "Show totals and goals",
   show_chart: "Show activity chart",
   show_streaks: "Show streaks",
@@ -688,6 +746,7 @@ class Concept2LogbookCardEditor extends HTMLElement {
   }
 
   _schema() {
+    const challengeType = CHALLENGE_TYPES[this._config?.challenge_type] || CHALLENGE_TYPES.distance;
     const machines = new Set();
     for (const s of Object.values(this._hass?.states || {})) {
       if (s.attributes?.event_kind && s.attributes?.machine) machines.add(s.attributes.machine);
@@ -707,7 +766,19 @@ class Concept2LogbookCardEditor extends HTMLElement {
           { name: "challenge_name", selector: { text: {} } },
           { name: "challenge_start", selector: { date: {} } },
           { name: "challenge_end", selector: { date: {} } },
-          { name: "challenge_goal", selector: { number: { min: 0, step: 1000, mode: "box", unit_of_measurement: "m" } } },
+          {
+            name: "challenge_type",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: Object.entries(CHALLENGE_TYPES).map(([value, t]) => ({ value, label: t.label })),
+              },
+            },
+          },
+          {
+            name: "challenge_goal",
+            selector: { number: { min: 0, step: challengeType.step, mode: "box", unit_of_measurement: challengeType.unit } },
+          },
         ],
       },
       { name: "chart_days", selector: { number: { min: 7, max: 90, step: 1, mode: "slider" } } },

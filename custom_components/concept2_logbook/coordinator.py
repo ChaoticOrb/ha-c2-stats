@@ -197,7 +197,14 @@ class Concept2Coordinator(DataUpdateCoordinator[Concept2Data]):
         digest = hashlib.sha256(
             json.dumps(
                 [
-                    [w.id, w.start.isoformat(), w.type, w.total_distance]
+                    [
+                        w.id,
+                        w.start.isoformat(),
+                        w.type,
+                        w.total_distance,
+                        w.total_time,
+                        w.calories,
+                    ]
                     for w in workouts
                 ]
             ).encode()

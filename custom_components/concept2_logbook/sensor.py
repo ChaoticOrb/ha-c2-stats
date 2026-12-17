@@ -31,7 +31,7 @@ from .models import (
     Workout,
     format_seconds,
 )
-from .statistics import statistic_id
+from .statistics import metric_statistic_id, statistic_id
 
 PARALLEL_UPDATES = 0
 
@@ -337,6 +337,16 @@ class TotalsSensor(Concept2Entity, SensorEntity):
                 "work_distance": t.lifetime_distance - t.lifetime_rest_distance,
                 "rest_distance": t.lifetime_rest_distance,
                 "statistic_id": statistic_id(self._data.user["id"], self._machine),
+                **(
+                    {
+                        f"{m}_statistic_id": metric_statistic_id(
+                            self._data.user["id"], m
+                        )
+                        for m in ("time", "calories", "workouts")
+                    }
+                    if self._machine == ALL
+                    else {}
+                ),
             }
         if key == "workout_count" and self._machine == ALL:
             return {"logbook_reported_count": self.coordinator.reported_total}
