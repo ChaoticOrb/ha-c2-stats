@@ -45,6 +45,7 @@ The integration includes a dashboard card that loads automatically, so there's n
 
 It shows, in one card:
 
+- **Last row:** a strip at the top showing when you last rowed, the machine, distance and time. Tap it to expand pace, stroke rate, average power, calories, average heart rate, drag factor, rest distance and your comment. Anything the Logbook didn't record is left out. It updates on the next sync after a row is logged, or straight away if you press **Sync now**.
 - **Totals:** lifetime metres plus season, month and week.
 - **Goals:** optional weekly and season targets with a progress bar. The blue fill is how far you've got. The thin tick marks where you'd be today at an even pace, which is why it sits about halfway along the season bar in November. The lines underneath say how far ahead or behind that you are and how much of the period has gone. The tick disappears once you reach the goal.
 - **Challenge:** an optional bar for a fixed-date challenge, such as Concept2's Holiday Challenge. Pick a target type (metres, hours, calories or number of rows), then set a start date, end date and target, plus a name if you like. It shows your total between those dates, how far ahead or behind pace you are, the days left and what you need each day to finish (or how many rows are left). It only appears when the start date, end date and target are all set. It counts every machine and both dates are included. Hours include rest time in interval sessions. Calories come from each result's logged calories, so rows saved without calories count as zero and the card says so.
@@ -66,6 +67,8 @@ challenge_type: distance            # distance, time (hours), calories or workou
 challenge_goal: 100000              # in the unit of challenge_type
 chart_days: 28          # 7 to 90
 machine: rower          # which machine's PBs to show; defaults to the one with most PBs
+show_last_row: true
+last_row_expanded: false   # true to start with the details open
 show_totals: true
 show_chart: true
 show_streaks: true

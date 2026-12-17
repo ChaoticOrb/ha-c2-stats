@@ -35,7 +35,7 @@
          border:1px solid var(--divider-color);color:var(--primary-text-color)}</style><slot></slot>`;
     }
   });
-  const ICONS = { "mdi:fire": "🔥", "mdi:calendar-check": "✓", "mdi:rowing": "🚣", "mdi:calendar-clock": "⏱" };
+  const ICONS = { "mdi:chevron-down": "⌄", "mdi:information-outline": "ⓘ", "mdi:fire": "🔥", "mdi:calendar-check": "✓", "mdi:rowing": "🚣", "mdi:calendar-clock": "⏱" };
   customElements.define("ha-icon", class extends HTMLElement {
     connectedCallback() { this.textContent = ICONS[this.getAttribute("icon")] || "•"; this.style.fontSize = "12px"; }
   });
@@ -62,6 +62,15 @@
     workouts_statistic_id: "concept2_logbook:workouts_42",
   });
   add("season_distance", 284310);
+  {
+    const last = new Date(now); last.setHours(now.getHours() - 2, 49, 55, 0);
+    add("last_workout", last.toISOString(), {
+      result_id: 1, machine: "RowErg", workout_type: "FixedDistanceSplits", distance_m: 6000,
+      time: "25:46.3", pace: "2:08.9", stroke_rate: 28, calories: 374, drag_factor: 115,
+      heart_rate_avg: 129, rest_distance_m: null, comments: "Fast 6km",
+    });
+    add("last_workout_watts", 163.6);
+  }
   add("month_distance", 41250);
   add("week_distance", 18400);
   add("week_count", 3);
@@ -108,7 +117,7 @@
     ["Light · goals and a challenge in progress", "light", "",
       { weekly_goal: 30000, season_goal: 1000000, challenge_name: "Holiday Challenge", challenge_start: day(-6), challenge_end: day(21), challenge_goal: 100000 }],
     ["Dark · season goal reached, challenge not started", "dark", "",
-      { weekly_goal: 30000, season_goal: 250000, challenge_name: "Spring Challenge", challenge_start: day(3), challenge_end: day(30), challenge_goal: 50000 }],
+      { last_row_expanded: true, weekly_goal: 30000, season_goal: 250000, challenge_name: "Spring Challenge", challenge_start: day(3), challenge_end: day(30), challenge_goal: 50000 }],
     ["Light · challenge types: hours, calories, rows", "light", "wide",
       { show_totals: false, show_chart: false, show_streaks: false, show_pbs: false,
         challenge_name: "Hours challenge", challenge_type: "time", challenge_start: day(-6), challenge_end: day(21), challenge_goal: 20 }],
