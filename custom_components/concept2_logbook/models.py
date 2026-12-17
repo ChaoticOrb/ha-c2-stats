@@ -80,6 +80,11 @@ class Workout:
         )
 
     @property
+    def total_time(self) -> float:
+        """Work plus rest seconds, used for time-based challenges."""
+        return self.time + self.rest_time
+
+    @property
     def total_distance(self) -> int:
         """Work plus rest metres, which is what the Logbook's totals count."""
         return self.distance + self.rest_distance

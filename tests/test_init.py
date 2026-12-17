@@ -97,7 +97,14 @@ async def test_setup_sensors_and_pagination(
         json=page(
             [
                 result(
-                    2, "2026-06-01 07:00:00", 8000, 19200, "skierg", rest_distance=400
+                    2,
+                    "2026-06-01 07:00:00",
+                    8000,
+                    19200,
+                    "skierg",
+                    rest_distance=400,
+                    rest_time=1800,
+                    calories_total=500,
                 )
             ],
             2,
@@ -180,13 +187,33 @@ async def test_setup_sensors_and_pagination(
         hass,
         dt_util.utcnow() - timedelta(days=365),
         None,
-        {"concept2_logbook:distance_42", "concept2_logbook:skierg_distance_42"},
+        {
+            "concept2_logbook:distance_42",
+            "concept2_logbook:skierg_distance_42",
+            "concept2_logbook:time_42",
+            "concept2_logbook:calories_42",
+            "concept2_logbook:workouts_42",
+        },
         "hour",
         None,
         {"sum", "state"},
     )
     assert [r["sum"] for r in stats["concept2_logbook:distance_42"]] == [8400, 13400]
     assert [r["sum"] for r in stats["concept2_logbook:skierg_distance_42"]] == [8400]
+    # Time includes rest: 1920 s work + 180 s rest, then 1200 s.
+    assert [round(r["sum"], 4) for r in stats["concept2_logbook:time_42"]] == [
+        round(2100 / 3600, 4),
+        round(3300 / 3600, 4),
+    ]
+    # The first row has no calories recorded, so it adds nothing.
+    assert [r["sum"] for r in stats["concept2_logbook:calories_42"]] == [500, 500]
+    assert [r["sum"] for r in stats["concept2_logbook:workouts_42"]] == [1, 2]
+    lifetime_attrs = hass.states.get(
+        "sensor.concept2_test_rower_lifetime_distance"
+    ).attributes
+    assert lifetime_attrs["time_statistic_id"] == "concept2_logbook:time_42"
+    assert lifetime_attrs["calories_statistic_id"] == "concept2_logbook:calories_42"
+    assert lifetime_attrs["workouts_statistic_id"] == "concept2_logbook:workouts_42"
 
 
 async def test_incremental_then_daily_full_sync(

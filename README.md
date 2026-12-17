@@ -29,7 +29,7 @@ Streaks count every machine together and use Home Assistant's timezone for the c
 
 For each machine type in your Logbook (RowErg, SkiErg, BikeErg and so on) you also get lifetime, season, year, month and week distance plus a workout count. New machine types get sensors automatically when they first show up.
 
-The integration also writes your full Logbook history into Home Assistant's long-term statistics as `concept2_logbook:distance_<user id>` (all machines) and `concept2_logbook:<machine>_distance_<user id>`. That means the built-in **Statistics graph** card can chart metres per day, week or month going back to your first workout, not just from the day you installed the integration. See [`examples/dashboard.yaml`](examples/dashboard.yaml) for a ready-made dashboard.
+The integration also writes your full Logbook history into Home Assistant's long-term statistics as `concept2_logbook:distance_<user id>` (all machines) and `concept2_logbook:<machine>_distance_<user id>`, plus all-machines totals for time (`concept2_logbook:time_<user id>`, in hours, rest included), calories (`concept2_logbook:calories_<user id>`) and number of workouts (`concept2_logbook:workouts_<user id>`). That means the built-in **Statistics graph** card can chart metres per day, week or month going back to your first workout, not just from the day you installed the integration. See [`examples/dashboard.yaml`](examples/dashboard.yaml) for a ready-made dashboard.
 
 ### Personal bests
 
@@ -47,7 +47,7 @@ It shows, in one card:
 
 - **Totals:** lifetime metres plus season, month and week.
 - **Goals:** optional weekly and season targets with a progress bar. The blue fill is how far you've got. The thin tick marks where you'd be today at an even pace, which is why it sits about halfway along the season bar in November. The lines underneath say how far ahead or behind that you are and how much of the period has gone. The tick disappears once you reach the goal.
-- **Challenge:** an optional bar for a fixed-date challenge, such as Concept2's Holiday Challenge. Set a start date, end date and target in metres (and a name if you like), and it shows your metres between those dates, how far ahead or behind pace you are, the days left and the metres a day needed to finish. It only appears when the start date, end date and target are all set. It counts every machine, and both dates are included.
+- **Challenge:** an optional bar for a fixed-date challenge, such as Concept2's Holiday Challenge. Pick a target type (metres, hours, calories or number of rows), then set a start date, end date and target, plus a name if you like. It shows your total between those dates, how far ahead or behind pace you are, the days left and what you need each day to finish (or how many rows are left). It only appears when the start date, end date and target are all set. It counts every machine and both dates are included. Hours include rest time in interval sessions. Calories come from each result's logged calories, so rows saved without calories count as zero and the card says so.
 - **Activity:** metres per day for the last 7 to 90 days, taken from the full-history statistics. Hover or tap a bar to see that day.
 - **Streaks:** daily and weekly streaks with your bests, workouts this week, and when you last trained.
 - **Personal bests:** for one machine, with pace, date, and either a "This season" badge or your season best.
@@ -62,7 +62,8 @@ season_goal: 1000000    # metres, optional
 challenge_name: Holiday Challenge   # optional
 challenge_start: "2026-11-26"       # the challenge shows when start, end and goal are all set
 challenge_end: "2026-12-24"
-challenge_goal: 100000              # metres
+challenge_type: distance            # distance, time (hours), calories or workouts (rows)
+challenge_goal: 100000              # in the unit of challenge_type
 chart_days: 28          # 7 to 90
 machine: rower          # which machine's PBs to show; defaults to the one with most PBs
 show_totals: true

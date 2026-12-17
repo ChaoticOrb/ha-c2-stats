@@ -55,7 +55,12 @@
     states[entity_id] = { entity_id, state: String(state), attributes, last_updated: now.toISOString() };
     entities[entity_id] = { entity_id, platform: "concept2_logbook", device_id: "dev1", translation_key: key };
   };
-  add("lifetime_distance", 1811594, { statistic_id: "concept2_logbook:distance_42" });
+  add("lifetime_distance", 1811594, {
+    statistic_id: "concept2_logbook:distance_42",
+    time_statistic_id: "concept2_logbook:time_42",
+    calories_statistic_id: "concept2_logbook:calories_42",
+    workouts_statistic_id: "concept2_logbook:workouts_42",
+  });
   add("season_distance", 284310);
   add("month_distance", 41250);
   add("week_distance", 18400);
@@ -85,7 +90,14 @@
       const dow = d.getDay(), seed = (d.getDate() * 37 + d.getMonth() * 11) % 100;
       if ((dow === 0 || dow === 3) && seed < 70) continue;
       if (seed < 18) continue;
-      rows.push({ start: d.getTime(), change: 4000 + ((seed * 131) % 9000) });
+      const metres = 4000 + ((seed * 131) % 9000);
+      // Other metrics scale from the day's metres: roughly 2:15/500m, 65 kcal/km, one row.
+      const id = msg.statistic_ids[0];
+      const change = id.includes(":time_") ? (metres / 500) * 135 / 3600
+        : id.includes(":calories_") ? Math.round(metres * 0.065)
+        : id.includes(":workouts_") ? 1
+        : metres;
+      rows.push({ start: d.getTime(), change });
     }
     return { [msg.statistic_ids[0]]: rows };
   };
@@ -97,7 +109,15 @@
       { weekly_goal: 30000, season_goal: 1000000, challenge_name: "Holiday Challenge", challenge_start: day(-6), challenge_end: day(21), challenge_goal: 100000 }],
     ["Dark · season goal reached, challenge not started", "dark", "",
       { weekly_goal: 30000, season_goal: 250000, challenge_name: "Spring Challenge", challenge_start: day(3), challenge_end: day(30), challenge_goal: 50000 }],
-    ["Light · no goals, 14 days, wide", "light", "wide", { chart_days: 14 }],
+    ["Light · challenge types: hours, calories, rows", "light", "wide",
+      { show_totals: false, show_chart: false, show_streaks: false, show_pbs: false,
+        challenge_name: "Hours challenge", challenge_type: "time", challenge_start: day(-6), challenge_end: day(21), challenge_goal: 20 }],
+    ["", "light", "wide",
+      { show_totals: false, show_chart: false, show_streaks: false, show_pbs: false,
+        challenge_name: "Calorie challenge", challenge_type: "calories", challenge_start: day(-6), challenge_end: day(21), challenge_goal: 15000 }],
+    ["", "light", "wide",
+      { show_totals: false, show_chart: false, show_streaks: false, show_pbs: false,
+        challenge_name: "Row count challenge", challenge_type: "workouts", challenge_start: day(-6), challenge_end: day(21), challenge_goal: 20 }],
   ];
   const root = document.getElementById("root");
   for (const [label, theme, width, extra] of variants) {
