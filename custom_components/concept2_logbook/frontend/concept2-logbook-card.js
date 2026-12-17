@@ -8,7 +8,7 @@
  * Unofficial. Not made, endorsed or supported by Concept2, Inc.
  */
 
-const CARD_VERSION = "0.7.0";
+const CARD_VERSION = "0.8.0";
 const DOMAIN = "concept2_logbook";
 
 const MACHINE_NAMES = {
@@ -24,9 +24,26 @@ const MACHINE_NAMES = {
   multierg: "MultiErg",
 };
 
+// The Logbook's workout_type values, in the words the monitor uses.
+const WORKOUT_TYPES = {
+  JustRow: "Just row",
+  FixedDistanceSplits: "Single distance",
+  FixedTimeSplits: "Single time",
+  FixedCalorie: "Single calorie",
+  FixedWattMinute: "Single watt-minute",
+  FixedDistanceInterval: "Distance intervals",
+  FixedTimeInterval: "Time intervals",
+  FixedCalorieInterval: "Calorie intervals",
+  FixedWattMinuteInterval: "Watt-minute intervals",
+  VariableInterval: "Variable intervals",
+  VariableIntervalUndefinedRest: "Variable intervals",
+};
+
 const DEFAULTS = {
   title: "Rowing",
   chart_days: 28,
+  show_last_row: true,
+  last_row_expanded: false,
   show_totals: true,
   show_chart: true,
   show_streaks: true,
@@ -126,6 +143,7 @@ class Concept2LogbookCard extends HTMLElement {
     this._statsKey = null;
     this._statsFetchedAt = 0;
     this._challenge = null; // { total, error }
+    this._lastRowOpen = null; // null until the user taps, then their choice
     this._challengeKey = null;
     this._hoverIndex = null;
   }
@@ -305,6 +323,7 @@ class Concept2LogbookCard extends HTMLElement {
       body = `<div class="empty">No Concept2 Logbook account found. Add the Concept2 Logbook integration first.</div>`;
     } else {
       body = [
+        c.show_last_row ? this._renderLastRow() : "",
         c.show_totals ? this._renderTotals() : "",
         this._renderChallenge(),
         c.show_chart ? this._renderChart() : "",
@@ -324,6 +343,7 @@ class Concept2LogbookCard extends HTMLElement {
         <div class="content">${body}</div>
       </ha-card>`;
     this._bindChart();
+    this._bindLastRow();
   }
 
   _renderTotals() {
@@ -471,6 +491,73 @@ class Concept2LogbookCard extends HTMLElement {
         </div>
         ${body}
       </section>`;
+  }
+
+  _renderLastRow() {
+    const s = this._state("last_workout");
+    if (!s || s.state === "unavailable" || s.state === "unknown") return "";
+    const a = s.attributes || {};
+    const when = new Date(s.state);
+    if (Number.isNaN(when.getTime())) return "";
+    const open = this._lastRowOpen ?? !!this._config.last_row_expanded;
+
+    // "Today, 20:49", "Yesterday, 07:15" or "Mon 14 Dec, 07:15".
+    const time = this._fmtDate(when, { hour: "2-digit", minute: "2-digit" });
+    const today = startOfDay(new Date());
+    const day = startOfDay(when);
+    const diffDays = Math.round((today - day) / DAY_MS);
+    const dayText =
+      diffDays === 0 ? "Today" : diffDays === 1 ? "Yesterday" : this._fmtDate(when, { weekday: "short", day: "numeric", month: "short" });
+
+    const summary = [a.machine, num(a.distance_m) !== null ? `${this._fmt(num(a.distance_m))} m` : null, a.time]
+      .filter(Boolean)
+      .map(esc)
+      .join(" · ");
+
+    const watts = this._value("last_workout_watts");
+    const perUnit = a.machine === "BikeErg" ? "/1000m" : "/500m";
+    const metric = (label, value) => (value === null || value === undefined || value === "" ? "" : `
+          <div class="metric"><div class="metric-label">${label}</div><div class="metric-value">${value}</div></div>`);
+    const workoutType = WORKOUT_TYPES[a.workout_type] || null;
+    const metrics = [
+      metric("Pace", a.pace ? `${esc(a.pace)}<span class="unit">${perUnit}</span>` : null),
+      metric("Stroke rate", num(a.stroke_rate) !== null ? `${this._fmt(num(a.stroke_rate))}<span class="unit">spm</span>` : null),
+      metric("Avg power", watts !== null ? `${this._fmt(watts)}<span class="unit">W</span>` : null),
+      metric("Calories", num(a.calories) !== null ? `${this._fmt(num(a.calories))}<span class="unit">kcal</span>` : null),
+      metric("Avg heart rate", num(a.heart_rate_avg) !== null ? `${this._fmt(num(a.heart_rate_avg))}<span class="unit">bpm</span>` : null),
+      metric("Drag factor", num(a.drag_factor) !== null ? this._fmt(num(a.drag_factor)) : null),
+      metric("Rest distance", num(a.rest_distance_m) ? `${this._fmt(num(a.rest_distance_m))}<span class="unit">m</span>` : null),
+    ].join("");
+    const comments = a.comments ? `<div class="last-comment">${esc(a.comments)}</div>` : "";
+
+    return `
+      <section class="last-row${open ? " open" : ""}">
+        <button class="last-toggle" type="button" aria-expanded="${open}" aria-controls="last-row-details">
+          <ha-icon icon="mdi:rowing"></ha-icon>
+          <span class="last-text">
+            <span class="last-when">Last row · ${esc(dayText)}, ${esc(time)}${workoutType ? ` · ${esc(workoutType)}` : ""}</span>
+            <span class="last-summary">${summary}</span>
+          </span>
+          <ha-icon class="chevron" icon="mdi:chevron-down"></ha-icon>
+        </button>
+        <div class="last-details" id="last-row-details" ${open ? "" : "hidden"}>
+          ${metrics ? `<div class="metrics">${metrics}</div>` : ""}
+          ${comments}
+        </div>
+      </section>`;
+  }
+
+  _bindLastRow() {
+    const button = this.shadowRoot.querySelector(".last-toggle");
+    if (!button) return;
+    button.addEventListener("click", () => {
+      const section = button.closest(".last-row");
+      const open = !section.classList.contains("open");
+      this._lastRowOpen = open;
+      section.classList.toggle("open", open);
+      button.setAttribute("aria-expanded", String(open));
+      section.querySelector(".last-details").hidden = !open;
+    });
   }
 
   _renderChart() {
@@ -670,6 +757,22 @@ const STYLES = `
   .bar-fill { height: 100%; border-radius: 4px; background: var(--primary-color); transition: width 0.4s ease; }
   .bar-marker { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; border-radius: 1px; background: var(--primary-text-color); opacity: 0.55; }
   .goal-pace { font-size: 0.78rem; color: var(--secondary-text-color); margin-top: 5px; }
+  .last-row { margin: -4px -8px 0; }
+  .last-toggle { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; cursor: pointer; }
+  .last-toggle:hover { background: var(--secondary-background-color, rgba(127,127,127,0.08)); }
+  .last-toggle:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
+  .last-toggle > ha-icon:first-child { color: var(--primary-color); --mdc-icon-size: 22px; flex: none; }
+  .last-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .last-when { font-size: 0.75rem; color: var(--secondary-text-color); }
+  .last-summary { font-weight: 600; color: var(--primary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chevron { color: var(--secondary-text-color); flex: none; transition: transform 0.2s ease; }
+  .last-row.open .chevron { transform: rotate(180deg); }
+  .last-details { padding: 4px 8px 4px; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+  .metric { background: var(--secondary-background-color, rgba(127,127,127,0.08)); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+  .metric-label { font-size: 0.72rem; color: var(--secondary-text-color); white-space: nowrap; }
+  .metric-value { font-size: 1.05rem; font-weight: 600; color: var(--primary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .last-comment { margin-top: 8px; font-size: 0.85rem; font-style: italic; color: var(--secondary-text-color); }
   .challenge-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .challenge-dates { font-size: 0.78rem; color: var(--secondary-text-color); }
   .challenge .goal { margin-top: 8px; }
@@ -727,6 +830,8 @@ const EDITOR_LABELS = {
   challenge_end: "Challenge end date",
   challenge_type: "Challenge target type",
   challenge_goal: "Challenge target",
+  show_last_row: "Show last row",
+  last_row_expanded: "Start with the last row expanded",
   show_totals: "Show totals and goals",
   show_chart: "Show activity chart",
   show_streaks: "Show streaks",
@@ -782,6 +887,8 @@ class Concept2LogbookCardEditor extends HTMLElement {
         ],
       },
       { name: "chart_days", selector: { number: { min: 7, max: 90, step: 1, mode: "slider" } } },
+      { name: "show_last_row", selector: { boolean: {} } },
+      { name: "last_row_expanded", selector: { boolean: {} } },
       { name: "show_totals", selector: { boolean: {} } },
       { name: "show_chart", selector: { boolean: {} } },
       { name: "show_streaks", selector: { boolean: {} } },
